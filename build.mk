@@ -28,6 +28,7 @@ APP_SOURCES=\
 	ls4mkbom.cpp
 
 COMMON_SOURCES=\
+	BomReader.cpp \
 	printnode.cpp \
 	crc32.cpp
 

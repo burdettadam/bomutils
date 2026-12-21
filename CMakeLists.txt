@@ -10,6 +10,10 @@ if(DARLING)
             src/${tool}.cpp
             src/printnode.cpp
             src/crc32.cpp)
+        if(tool STREQUAL "lsbom")
+            target_sources(lsbom PRIVATE src/BomReader.cpp)
+            target_include_directories(lsbom PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+        endif()
         target_compile_features(${tool} PRIVATE cxx_std_11)
         target_link_libraries(${tool} cxx)
         install(TARGETS ${tool} DESTINATION libexec/darling/usr/bin)
