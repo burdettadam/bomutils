@@ -8,6 +8,9 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <iomanip>
+#include <sstream>
+#include <ostream>
 #include <unordered_map>
 #include <unordered_set>
 #include <stdexcept>
@@ -20,6 +23,7 @@ class Reader {
     const std::vector<uint8_t>& data;
     Span table;
     uint32_t count = 0;
+    std::ostream* diagnostics;
 
     void check(Span s, size_t pos, size_t size) const {
         if (s.offset > data.size() || s.length > data.size()-s.offset ||
@@ -50,10 +54,17 @@ class Reader {
         Span s{number(table,p+offsetof(BOMPointer,address),4),
                number(table,p+offsetof(BOMPointer,length),4)};
         check(s,0,s.length);
+        if(diagnostics) {
+            std::ostringstream line;
+            line << "DEBUG(2): @ index=0x" << std::hex << id
+                 << " addr=0x" << std::setw(4) << std::setfill('0') << s.offset
+                 << " len=" << std::dec << s.length << '\n';
+            *diagnostics << line.str();
+        }
         return s;
     }
 public:
-    explicit Reader(const std::vector<uint8_t>& input) : data(input) {}
+    explicit Reader(const std::vector<uint8_t>& input,std::ostream* log) : data(input), diagnostics(log) {}
     std::vector<BomEntry> parse() {
         Span whole{0,data.size()};
         if (!magic(whole,0,"BOMStore",8) || number(whole,offsetof(BOMHeader,version),4)!=1)
@@ -71,6 +82,13 @@ public:
             uint32_t id=number(vars,p+offsetof(BOMVar,index),4);
             size_t length=number(vars,p+offsetof(BOMVar,length),1);
             check(vars,p+sizeof(BOMVar),length);
+            if(diagnostics) {
+                block(id);
+                std::ostringstream line;
+                line << "DEBUG(2): BOMVar 0x" << std::hex << id << ' '
+                     << std::string(reinterpret_cast<const char*>(data.data()+vars.offset+p+sizeof(BOMVar)),length) << ":\n";
+                *diagnostics << line.str();
+            }
             if (length==5 && magic(vars,p+sizeof(BOMVar),"Paths",5)) {
                 if (!id || pathsId) throw std::runtime_error("Duplicate or invalid Paths tree");
                 pathsId=id;
@@ -118,6 +136,10 @@ public:
                     (e.parent && e.name==".") || (!e.parent && e.name!="."))
                     throw std::runtime_error("Invalid BOM path component");
                 e.type=number(attrs,offsetof(BOMPathInfo2,type),1);
+                e.unknown0=number(attrs,offsetof(BOMPathInfo2,unknown0),1);
+                e.unknown1=number(attrs,offsetof(BOMPathInfo2,unknown1),1);
+                e.attributesOffset=attrs.offset;
+                e.attributesLength=attrs.length;
                 e.mode=number(attrs,offsetof(BOMPathInfo2,mode),2);
                 e.architecture=number(attrs,offsetof(BOMPathInfo2,architecture),2);
                 e.uid=number(attrs,offsetof(BOMPathInfo2,user),4);
@@ -181,8 +203,8 @@ public:
 };
 }
 
-std::vector<BomEntry> readBom(const std::vector<uint8_t>& bytes) {
-    return Reader(bytes).parse();
+std::vector<BomEntry> readBom(const std::vector<uint8_t>& bytes,std::ostream* diagnostics) {
+    return Reader(bytes,diagnostics).parse();
 }
 }
 

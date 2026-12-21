@@ -23,6 +23,7 @@
 #include "bom.h"
 #include "BomReader.h"
 #include <iterator>
+#include <algorithm>
 #include <stdexcept>
 
 #include <iostream>
@@ -213,7 +214,7 @@ int main(int argc, char *argv[]) {
     }
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)), {});
     try {
-        for (const auto& entry : installerinfra::readBom(bytes)) {
+        for (const auto& entry : installerinfra::readBom(bytes, debug>=2 ? &cout : nullptr)) {
             const auto& filename = entry.path;
             // Check type
             switch (entry.type) {
@@ -360,7 +361,31 @@ int main(int argc, char *argv[]) {
             DEBUG(1, "id=0x" << hex << entry.id
                      << " parent=0x" << entry.parent
                      << " type=" << dec << unsigned(entry.type)
-                     << " architecture=0x" << hex << entry.architecture);
+                     << " unknown0=" << unsigned(entry.unknown0)
+                     << " architecture=0x" << hex << entry.architecture
+                     << " unknown1=" << dec << unsigned(entry.unknown1)
+                     << " length2=" << entry.attributesLength);
+            if (debug>3) {
+              // All offsets and lengths originate in the checked shared reader.
+              // Keep stream formatting local and include every byte, including
+              // the final short row.
+              for(size_t pos=0;pos<entry.attributesLength;pos+=16) {
+                std::ostringstream row;
+                size_t n=std::min<size_t>(16,entry.attributesLength-pos);
+                for(size_t j=0;j<16;++j) {
+                  if(j==8) row << ' ';
+                  if(j<n) row << "0x" << hex << setw(2) << setfill('0')
+                              << unsigned(bytes[entry.attributesOffset+pos+j]) << ' ';
+                  else row << "     ";
+                }
+                row << ' ';
+                for(size_t j=0;j<n;++j) {
+                  unsigned char c=bytes[entry.attributesOffset+pos+j];
+                  row << (isprint(c)?char(c):'.');
+                }
+                cout << row.str() << '\n';
+              }
+            }
         }
     } catch (const std::exception& ex) {
         cerr << ex.what() << endl;
